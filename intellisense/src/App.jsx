@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import axios from "axios";
 import "./App.css";
 
-const BACKEND_URL = "https://fdd6-35-199-23-64.ngrok-free.app"; // Update with your ngrok URL
+const BACKEND_URL = "https://af71-35-199-23-64.ngrok-free.app"; // Update with your ngrok URL
 
 const App = () => {
   const [file, setFile] = useState(null);

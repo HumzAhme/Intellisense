@@ -122,7 +122,7 @@ The frontend would use HTTP requests (likely POST for upload and GET for retriev
 
 5.  **Run the Backend:**
     ```bash
-    python your_backend_script_name.py
+    python intellisense.py
     ```
     *(Replace `intellisense.py` with the actual name of your Python Flask script)*
 
