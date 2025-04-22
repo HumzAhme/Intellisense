@@ -169,3 +169,22 @@ The frontend would use HTTP requests (likely POST for upload and GET for retriev
 * **Language Support:** Extend the platform to support multiple languages for transcription and analysis.
 
 This README provides a comprehensive overview of the intelligent media analysis platform based on the backend and frontend functionalities discussed. Remember to create a `requirements.txt` file for your backend and implement a user-friendly frontend to fully realize the potential of this project.
+
+
+For connectivity:
+run the collab file (backend) having the ngrok token replaced with your own ngrok token,
+after that Ngrok tunnel active. Public URL: "**********"  will be given at the output section of collab,
+that url needs to be pasted in the frontend's Apps.jsx at (const BACKEND_URL ="**************")
+after that the command "npm run dev" can be used to execute the frontend too with the connectivity of backend, 
+a response like 
+(> intellisense@0.0.0 dev
+> vite
+
+
+  VITE v6.2.6  ready in 884 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+  ➜  press h + enter to show help)
+
+  will be shown and the local: link will open a webpage of the Project
