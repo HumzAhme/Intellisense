@@ -144,13 +144,21 @@ The frontend would use HTTP requests (likely POST for upload and GET for retriev
     * Start the frontend development server using `npm start`, `yarn start`, or the appropriate command for your chosen framework.
 
 
-**FROM 0**
+0.    **FROM 0**
 
-(a). Replace the NGROK Token in backend.py with yours
-(b). Run the 'backend.py' file
-(c). Copy the NGROK URL that is generated and baste in App.jsx in 'src' folder as 'Backend_Url'
-(d). run the `npm install` and `npm run dev` commands after traversing into 'intellisense' directory
-(e). Interact with the UI
+   * (a). Replace the NGROK Token in backend.py with yours.
+
+
+   * (b). Run the 'backend.py' file.
+
+
+   * (c). Copy the NGROK URL that is generated and baste in App.jsx in 'src' folder as 'Backend_Url'.
+
+
+   * (d). run the `npm install` and `npm run dev` commands after traversing into 'intellisense' directory.
+
+
+   * (e). Interact with the UI.
 
 
 
