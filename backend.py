@@ -5,15 +5,16 @@
 !pip install -q git+https://github.com/openai/whisper.git
 !pip install git+https://github.com/openai/whisper.git
 
-
 #  NER NOT GENERATING
-#  EMOTION OVERTIME GRAPH DIFFERNT THAN HUMZA
 #  SRT, VTT, TXT, JSON DOWNLOADABLE TRANSCRIPTION
 #  FLAGGED WORDS WITH CORRECT CONTEXT, CORRECT START END TIME, & DOWNLOADABLE CSV
 #  BUBBLE CHART ENTITY TYPES, NOT ENTITIES
-#  SENTIMENT OVERTIME INCORRECT
 #  THE CSV FILES AND PDF REPORT ORGANIZATION & AESTHETICS
-#  
+#  SRT or transcription TXT File must be able to be directly passed, skipping the transcription translation part
+#  user must be able to cancel the processing of files
+#  in percentage, a line must show progress to user so he knows time left and trusts it has not crashed
+#  this extensive code must be divided into component files rather than monolithic
+
 
 import os
 import io
@@ -335,19 +336,7 @@ def generate_bubble_chart(entity_counts: Counter, title: str = "Bubble Chart of 
     plt.close()
     return base64.b64encode(buf.getvalue()).decode('utf-8')
 
-def generate_sentiment_over_time(text: str, chunk_size=500) -> str:
-    chunks = [text[i:i + chunk_size] for i in range(0, len(text), chunk_size)]
-    sentiments = [AnalysisEngine.analyze_sentiment(chunk)['roberta']['score'] for chunk in chunks]
-    plt.figure(figsize=(10, 6))
-    plt.plot(range(len(sentiments)), sentiments, marker='o', linestyle='-', color='skyblue')
-    plt.title("Sentiment Score Over Text Progression")
-    plt.xlabel("Text Chunk")
-    plt.ylabel("Sentiment Score (RoBERTa)")
-    plt.grid(True)
-    buf = io.BytesIO()
-    plt.savefig(buf, format='png')
-    plt.close()
-    return base64.b64encode(buf.getvalue()).decode('utf-8')
+
 
 def generate_named_entity_wordcloud(text: str) -> str:
     doc = nlp(text)
@@ -481,39 +470,234 @@ def generate_ner_sentiment_sankey(text: str) -> str:
     fig.write_image(buf, format='png')
     return base64.b64encode(buf.getvalue()).decode('utf-8')
 
-def generate_emotion_over_time(text: str, chunk_size=500) -> str:
-    chunks = [text[i:i + chunk_size] for i in range(0, len(text), chunk_size)]
-    emotion_data = {label: [] for label in emotion_analyzer.model.config.id2label.values()}
-    for chunk in chunks:
-        emo_res = emotion_analyzer(chunk)
-        for item in emo_res[0]:
-            emotion_data[item['label']].append(item['score'])
 
-    plt.figure(figsize=(12, 6))
-    for label, scores in emotion_data.items():
-        plt.plot(range(len(scores)), scores, label=label)
-    plt.title("Emotion Intensity Over Text Progression")
+def generate_sentiment_over_time(text: str, chunk_size=500) -> str:
+    chunks = [text[i:i + chunk_size] for i in range(0, len(text), chunk_size)]
+    sentiments = [AnalysisEngine.analyze_sentiment(chunk)['roberta']['score'] for chunk in chunks]
+    plt.figure(figsize=(10, 6))
+    plt.plot(range(len(sentiments)), sentiments, marker='o', linestyle='-', color='skyblue')
+    plt.title("Sentiment Score Over Text Progression")
     plt.xlabel("Text Chunk")
-    plt.ylabel("Emotion Intensity")
-    plt.legend()
+    plt.ylabel("Sentiment Score (RoBERTa)")
     plt.grid(True)
     buf = io.BytesIO()
     plt.savefig(buf, format='png')
     plt.close()
     return base64.b64encode(buf.getvalue()).decode('utf-8')
 
-def generate_sentiment_pie_chart(sentiment_scores: dict) -> str:
-    labels = sentiment_scores.keys()
-    sizes = sentiment_scores.values()
-    colors = ['lightgreen', 'gold', 'salmon']
-    plt.figure(figsize=(8, 6))
-    plt.pie(sizes, labels=labels, autopct='%1.1f%%', startangle=140, colors=colors)
-    plt.title("Sentiment Distribution (RoBERTa)")
-    plt.axis('equal')
+
+
+
+
+
+
+
+
+
+
+
+# def generate_emotion_over_time(text: str, chunk_size=500) -> str:
+#     chunks = [text[i:i + chunk_size] for i in range(0, len(text), chunk_size)]
+#     emotion_data = {label: [] for label in emotion_analyzer.model.config.id2label.values()}
+#     for chunk in chunks:
+#         emo_res = emotion_analyzer(chunk)
+#         for item in emo_res[0]:
+#             emotion_data[item['label']].append(item['score'])
+
+#     plt.figure(figsize=(12, 6))
+#     for label, scores in emotion_data.items():
+#         plt.plot(range(len(scores)), scores, label=label)
+#     plt.title("Emotion Intensity Over Text Progression")
+#     plt.xlabel("Text Chunk")
+#     plt.ylabel("Emotion Intensity")
+#     plt.legend()
+#     plt.grid(True)
+#     buf = io.BytesIO()
+#     plt.savefig(buf, format='png')
+#     plt.close()
+#     return base64.b64encode(buf.getvalue()).decode('utf-8')
+
+
+
+# import io
+# import base64
+# import matplotlib.pyplot as plt
+# import seaborn as sns
+
+# def generate_emotion_over_time(text: str, chunk_size: int = 500) -> str:
+#     # 1️⃣ Split text into chunks
+#     chunks = [text[i:i + chunk_size] 
+#               for i in range(0, len(text), chunk_size)]
+
+#     # 2️⃣ Collect emotion scores per chunk
+#     emotion_labels = list(emotion_analyzer.model.config.id2label.values())
+#     emotion_data = {label: [] for label in emotion_labels}
+#     for chunk in chunks:
+#         emo_res = emotion_analyzer(chunk)[0]
+#         for item in emo_res:
+#             emotion_data[item['label']].append(item['score'])
+
+#     # 3️⃣ Prepare plotting
+#     plt.figure(figsize=(12, 6))
+    
+
+#     # 4️⃣ Fetch a Set2 palette with one color per emotion
+#     palette = sns.color_palette("Set2", n_colors=len(emotion_data))  # from matplotlib colormaps :contentReference[oaicite:0]{index=0}
+
+#     # 5️⃣ Plot each emotion time series with its assigned color
+#     for (label, scores), color in zip(emotion_data.items(), palette):
+#         plt.plot(
+#             range(len(scores)), 
+#             scores, 
+#             label=label, 
+#             color=color, 
+#             linewidth=2
+#         )
+
+#     # 6️⃣ Finalize aesthetics
+#     plt.title("Emotion Intensity Over Text Progression")
+#     plt.xlabel("Text Chunk")
+#     plt.ylabel("Emotion Intensity")
+#     plt.legend(title="Emotion")
+#     plt.grid(True)
+
+#     # 7️⃣ Encode to Base64 PNG
+#     buf = io.BytesIO()
+#     plt.savefig(buf, format='png', bbox_inches='tight')
+#     plt.close()
+#     return base64.b64encode(buf.getvalue()).decode('utf-8')
+
+
+
+
+import io
+import base64
+import matplotlib.pyplot as plt
+import seaborn as sns
+import pandas as pd
+
+def generate_emotion_over_time(text: str, chunk_size: int = 500) -> str:
+    # 1️⃣ Split into chunks
+    chunks = [text[i:i + chunk_size] for i in range(0, len(text), chunk_size)]
+    emotion_labels = list(emotion_analyzer.model.config.id2label.values())
+
+    # 2️⃣ Collect scores per chunk
+    emotion_data = {lbl: [] for lbl in emotion_labels}
+    for chunk in chunks:
+        for item in emotion_analyzer(chunk)[0]:
+            emotion_data[item['label']].append(item['score'])
+
+    # 3️⃣ Build DataFrame for area plot
+    df = pd.DataFrame(emotion_data, index=range(1, len(chunks) + 1))
+
+    # 4️⃣ Create a single figure with 2 subplots
+    fig, (ax_line, ax_area) = plt.subplots(
+        nrows=2, ncols=1,
+        figsize=(12, 12),             # enough height for both plots
+        constrained_layout=True       # automatically adjusts spacing :contentReference[oaicite:1]{index=1}
+    )
+
+    # ─── Line plot (top) ─────────────────────────────────────────────────────
+    palette = sns.color_palette("Set2", n_colors=len(emotion_data))  # Set2 palette 
+    for (lbl, scores), color in zip(emotion_data.items(), palette):
+        ax_line.plot(
+            range(len(scores)), scores,
+            label=lbl,
+            color=color,
+            linewidth=2
+        )
+    ax_line.set_title("Emotion Intensity Over Text Progression")
+    ax_line.set_xlabel("Text Chunk")
+    ax_line.set_ylabel("Emotion Intensity")
+    ax_line.legend(title="Emotion")
+    ax_line.grid(True)
+
+    # ─── Stacked area chart (bottom) ─────────────────────────────────────────
+    df.plot.area(
+        ax=ax_area,
+        alpha=0.6,
+        stacked=True,
+        colormap="Set2"               # same Set2 for consistency :contentReference[oaicite:2]{index=2}
+    )
+    ax_area.set_title("Emotion Over Time (Stacked Area)")
+    ax_area.set_xlabel("Text Chunk")
+    ax_area.set_ylabel("Emotion Intensity")
+
+    # 5️⃣ Save entire figure to buffer
     buf = io.BytesIO()
-    plt.savefig(buf, format='png')
-    plt.close()
+    fig.savefig(buf, format="png", bbox_inches="tight")
+    plt.close(fig)
+
+    # 6️⃣ Return Base64 PNG
+    return base64.b64encode(buf.getvalue()).decode("utf-8")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# def generate_sentiment_pie_chart(sentiment_scores: dict) -> str:
+#     labels = sentiment_scores.keys()
+#     sizes = sentiment_scores.values()
+#     colors = ['lightgreen', 'gold', 'salmon']
+#     plt.figure(figsize=(8, 6))
+#     plt.pie(sizes, labels=roberta_labels, autopct='%1.1f%%', startangle=140, colors=colors)
+#     plt.title("Sentiment Distribution (RoBERTa)")
+#     plt.axis('equal')
+#     buf = io.BytesIO()
+#     plt.savefig(buf, format='png')
+#     plt.close()
+#     return base64.b64encode(buf.getvalue()).decode('utf-8')
+
+
+
+
+def generate_sentiment_pie_chart(sentiment_scores: dict) -> str:
+    # 1. Define the fixed order of sentiments
+    ordered_labels = ["Positive", "Neutral", "Negative"]
+    # 2. Map each ordered label back to its raw key
+    raw_to_human = roberta_labels   # e.g. {"LABEL_0":"Negative", ...}
+    human_to_raw = {v:k for k,v in raw_to_human.items()}
+    
+    # 3. Build lists of sizes in the desired order
+    sizes = [ sentiment_scores.get(human_to_raw[label], 0) 
+              for label in ordered_labels ]
+    
+    # 4. Assign custom colors matching the ordered labels
+    colors = ["lightgreen", "gold", "salmon"]  # Positive, Neutral, Negative
+    
+    # 5. Plot
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.pie(
+        sizes,
+        labels=ordered_labels,    # human‐readable names
+        colors=colors,            # fixed mapping by position :contentReference[oaicite:1]{index=1}
+        autopct='%1.1f%%',
+        startangle=140
+    )
+    ax.set_title("Sentiment Distribution (RoBERTa)")
+    ax.axis('equal')             # keep circular
+    
+    # 6. Encode as Base64 PNG
+    buf = io.BytesIO()
+    fig.savefig(buf, format='png')
+    plt.close(fig)
     return base64.b64encode(buf.getvalue()).decode('utf-8')
+
+
+
+
+
+
 
 # def generate_emotion_radar_chart(emotion_scores: dict) -> str:
 #     labels = list(emotion_scores.keys())
