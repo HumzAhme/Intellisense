@@ -8,7 +8,6 @@
 
 #  NER NOT GENERATING
 #  EMOTION OVERTIME GRAPH DIFFERNT THAN HUMZA
-#  RADAR CHART INCORRECT RESULTS THAN HUMZ
 #  SRT, VTT, TXT, JSON DOWNLOADABLE TRANSCRIPTION
 #  FLAGGED WORDS WITH CORRECT CONTEXT, CORRECT START END TIME, & DOWNLOADABLE CSV
 #  BUBBLE CHART ENTITY TYPES, NOT ENTITIES
@@ -516,25 +515,100 @@ def generate_sentiment_pie_chart(sentiment_scores: dict) -> str:
     plt.close()
     return base64.b64encode(buf.getvalue()).decode('utf-8')
 
-def generate_emotion_radar_chart(emotion_scores: dict) -> str:
-    labels = list(emotion_scores.keys())
-    values = list(emotion_scores.values())
-    num_vars = len(labels)
-    angles = [n / float(num_vars) * 2 * pi for n in range(num_vars)]
-    values += values[:1]
-    angles += angles[:1]
+# def generate_emotion_radar_chart(emotion_scores: dict) -> str:
+#     labels = list(emotion_scores.keys())
+#     values = list(emotion_scores.values())
+#     num_vars = len(labels)
+#     angles = [n / float(num_vars) * 2 * pi for n in range(num_vars)]
+#     values += values[:1]
+#     angles += angles[:1]
 
-    ax = plt.subplot(111, polar=True)
+#     ax = plt.subplot(111, polar=True)
+#     ax.plot(angles, values, linewidth=2, linestyle='solid')
+#     ax.fill(angles, values, 'skyblue', alpha=0.4)
+#     ax.set_xticks(angles[:-1])
+#     ax.set_xticklabels(labels)
+#     ax.set_yticks(np.arange(0, 1.1, 0.2))
+#     plt.title("Emotion Radar Chart")
+#     buf = io.BytesIO()
+#     plt.savefig(buf, format='png')
+#     plt.close()
+#     return base64.b64encode(buf.getvalue()).decode('utf-8')
+
+
+
+import io
+import base64
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import MinMaxScaler
+
+def generate_emotion_radar_chart(text: str) -> str:
+    # 1️⃣ Clean and split text into ~10 chunks
+    cleaned = clean_text(text)
+    total_len = len(cleaned)
+    chunk_size = max(1, total_len // 10)
+    chunks = [cleaned[i:i + chunk_size] for i in range(0, total_len, chunk_size)]
+
+    # 2️⃣ Initialize emotion data storage
+    #    Use the same labels as your emotion pipeline (e.g., 'joy', 'sadness', etc.)
+    emotion_labels = [item['label'] for item in emotion_analyzer(cleaned)[0]]
+    emotion_data = {label: [] for label in emotion_labels}
+
+    # 3️⃣ Collect scores per chunk
+    for chunk in chunks:
+        chunk_res = emotion_analyzer(chunk)[0]
+        for item in chunk_res:
+            emotion_data[item['label']].append(item['score'])
+
+    # 4️⃣ Compute average scores (0 if no data)
+    avg_scores = {label: (sum(scores) / len(scores) if scores else 0)
+                  for label, scores in emotion_data.items()}
+
+    # 5️⃣ Scale scores to [0,1] for uniform radial axis
+    scaler = MinMaxScaler()                                 # scale each emotion to [0,1] :contentReference[oaicite:3]{index=3}
+    scores = np.array(list(avg_scores.values())).reshape(-1, 1)
+    scaled = scaler.fit_transform(scores).flatten()         # 1D array of scaled scores
+
+    # 6️⃣ Build angle array and close the loop
+    num_vars = len(emotion_labels)
+    angles = [n / float(num_vars) * 2 * np.pi for n in range(num_vars)]
+    angles += angles[:1]                                    # repeat first angle at end :contentReference[oaicite:4]{index=4}
+    values = np.concatenate([scaled, [scaled[0]]])          # close the values loop
+
+    # 7️⃣ Create the polar radar chart
+    fig, ax = plt.subplots(
+        figsize=(8, 8),
+        subplot_kw=dict(projection='polar')                # create a polar subplot :contentReference[oaicite:5]{index=5}
+    )
+    ax.set_theta_offset(np.pi / 2)                          # start from top :contentReference[oaicite:6]{index=6}
+    ax.set_theta_direction(-1)                              # clockwise
+
     ax.plot(angles, values, linewidth=2, linestyle='solid')
-    ax.fill(angles, values, 'skyblue', alpha=0.4)
+    ax.fill(angles, values, color='skyblue', alpha=0.4)
+
+    # 8️⃣ Set labels
     ax.set_xticks(angles[:-1])
-    ax.set_xticklabels(labels)
-    ax.set_yticks(np.arange(0, 1.1, 0.2))
-    plt.title("Emotion Radar Chart")
+    ax.set_xticklabels(emotion_labels, fontsize=12)
+    ax.set_yticks(np.linspace(0, 1, 6))                     # radial gridlines at 0,0.2,...1
+    ax.set_title("Emotion Radar Chart (Avg Intensity)", pad=20)  # pad > default for clarity
+
+    fig.tight_layout(pad=3.0)                               # adjust padding :contentReference[oaicite:7]{index=7}
+
+    # 9️⃣ Encode figure as Base64 PNG
     buf = io.BytesIO()
-    plt.savefig(buf, format='png')
-    plt.close()
-    return base64.b64encode(buf.getvalue()).decode('utf-8')
+    fig.savefig(buf, format='png')
+    plt.close(fig)                                          # free resources :contentReference[oaicite:8]{index=8}
+    return base64.b64encode(buf.getvalue()).decode('utf-8') # return PNG string :contentReference[oaicite:9]{index=9}
+
+
+
+
+
+
+
+
+
 
 def generate_hierarchical_dendrogram(emotion_scores: dict) -> str:
     labels = list(emotion_scores.keys())
@@ -685,7 +759,8 @@ def upload_file():
             'ner_sankey': generate_ner_sentiment_sankey(transcript_text),
             'emotion_over_time': generate_emotion_over_time(transcript_text),
             'sentiment_pie_chart': generate_sentiment_pie_chart(analysis['roberta'].get('all_scores', {})),
-            'emotion_radar_chart': generate_emotion_radar_chart(analysis['emotion'].get('all_scores', {})),
+            # ▶ Pass the transcript text, not the emotion_scores dict
+            'emotion_radar_chart': generate_emotion_radar_chart(transcript_text), #'emotion_radar_chart': generate_emotion_radar_chart(analysis['emotion'].get('all_scores', {})),
             'hierarchical_dendrogram': generate_hierarchical_dendrogram(analysis['emotion'].get('all_scores', {}))
         }
 
