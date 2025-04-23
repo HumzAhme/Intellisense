@@ -1,6 +1,20 @@
-pip install git+https://github.com/openai/whisper.git fpdf2 flask-cors pysentimiento keybert bertopic kaleido pysrt
+# Install necessary libraries
+!pip install pysrt pandas transformers nltk spacy feel-it textblob vaderSentiment pysentimiento matplotlib nltk wordcloud streamlit bertopic keybert pyngrok
+!python -m spacy download en_core_web_sm
+
+!pip install -q git+https://github.com/openai/whisper.git
+!pip install git+https://github.com/openai/whisper.git
 
 
+#  NER NOT GENERATING
+#  EMOTION OVERTIME GRAPH DIFFERNT THAN HUMZA
+#  RADAR CHART INCORRECT RESULTS THAN HUMZ
+#  SRT, VTT, TXT, JSON DOWNLOADABLE TRANSCRIPTION
+#  FLAGGED WORDS WITH CORRECT CONTEXT, CORRECT START END TIME, & DOWNLOADABLE CSV
+#  BUBBLE CHART ENTITY TYPES, NOT ENTITIES
+#  SENTIMENT OVERTIME INCORRECT
+#  THE CSV FILES AND PDF REPORT ORGANIZATION & AESTHETICS
+#  
 
 import os
 import io
@@ -367,19 +381,77 @@ def generate_named_entity_frequency(text: str, top_n=10) -> str:
     plt.close()
     return base64.b64encode(buf.getvalue()).decode('utf-8')
 
+# def generate_emotion_heatmap(text: str) -> str:
+#     cleaned = clean_text(text)
+#     emo_res = emotion_analyzer(cleaned)
+#     emotion_scores = {item['label']: item['score'] for item in emo_res[0]}
+#     df = pd.DataFrame([emotion_scores])
+#     plt.figure(figsize=(8, 6))
+#     sns.heatmap(df, annot=True, cmap='YlGnBu', fmt=".2f", cbar=True, xticklabels=emotion_scores.keys(), yticklabels=['Emotion Score'])
+#     plt.title("Emotion Score Heatmap")
+#     plt.tight_layout()
+#     buf = io.BytesIO()
+#     plt.savefig(buf, format='png')
+#     plt.close()
+#     return base64.b64encode(buf.getvalue()).decode('utf-8')
+
+import io
+import base64
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
 def generate_emotion_heatmap(text: str) -> str:
+    # 1. Clean input
     cleaned = clean_text(text)
-    emo_res = emotion_analyzer(cleaned)
-    emotion_scores = {item['label']: item['score'] for item in emo_res[0]}
-    df = pd.DataFrame([emotion_scores])
-    plt.figure(figsize=(8, 6))
-    sns.heatmap(df, annot=True, cmap='YlGnBu', fmt=".2f", cbar=True, xticklabels=emotion_scores.keys(), yticklabels=['Emotion Score'])
-    plt.title("Emotion Score Heatmap")
-    plt.tight_layout()
+
+    # 2. Inference
+    roberta_res = roberta_analyzer(cleaned)
+    emotion_res = emotion_analyzer(cleaned)
+
+    # 3. Extract labels & scores
+    sentiment_labels = [roberta_labels[r['label']] for r in roberta_res[0]]
+    sentiment_scores = [r['score'] for r in roberta_res[0]]
+    emotion_labels   = [e['label'] for e in emotion_res[0]]
+    emotion_scores   = [e['score'] for e in emotion_res[0]]
+
+    # 4. Build outer-product matrix
+    heatmap_matrix = np.outer(sentiment_scores, emotion_scores)
+
+    # 5. Draw heatmap FIGURE
+    fig, ax = plt.subplots(figsize=(12, 8))                          # create a dedicated Figure/Axes :contentReference[oaicite:2]{index=2}
+    sns.heatmap(
+        heatmap_matrix,
+        annot=True, fmt=".2f",
+        cmap="coolwarm",
+        xticklabels=emotion_labels,
+        yticklabels=sentiment_labels,
+        ax=ax
+    )                                                                 # render onto the Axes :contentReference[oaicite:3]{index=3}
+    ax.set_title("Sentiment–Emotion Heatmap")
+    ax.set_xlabel("Emotions")
+    ax.set_ylabel("Sentiments")
+    fig.tight_layout()                                                 # adjust padding :contentReference[oaicite:4]{index=4}
+
+    # 6. Save heatmap to buffer BEFORE any new figure
     buf = io.BytesIO()
-    plt.savefig(buf, format='png')
-    plt.close()
-    return base64.b64encode(buf.getvalue()).decode('utf-8')
+    fig.savefig(buf, format="png")
+    plt.close(fig)                                                     # close this Figure to free memory :contentReference[oaicite:5]{index=5}
+
+    # 7. (Optional) create a small blank spacer – but DO NOT overwrite buf
+    # spacer_fig = plt.figure(figsize=(8, 1))
+    # spacer_fig.tight_layout()
+    # plt.close(spacer_fig)
+
+    # 8. Return Base64-encoded PNG of the HEATMAP
+    return base64.b64encode(buf.getvalue()).decode("utf-8")
+
+
+
+
+
+
+
 
 def generate_ner_sentiment_sankey(text: str) -> str:
     doc = nlp(text)
@@ -597,6 +669,12 @@ def upload_file():
             print("Warning: Empty transcription, skipping topic modeling.")
 
         entity_counts = Counter([ent['text'] for ent in analysis['entities']])
+        # Define a mapping for RoBERTa sentiment labels
+        roberta_label_map = {
+          "LABEL_0": "Negative",
+          "LABEL_1": "Neutral",
+          "LABEL_2": "Positive"  
+        }
         charts = {
             'general_wordcloud': generate_wordcloud(transcript_text),
             'bubble_chart': generate_bubble_chart(entity_counts),
