@@ -5,10 +5,8 @@
 !pip install -q git+https://github.com/openai/whisper.git
 !pip install git+https://github.com/openai/whisper.git
 
-#  NER NOT GENERATING
 #  SRT, VTT, TXT, JSON DOWNLOADABLE TRANSCRIPTION
 #  FLAGGED WORDS WITH CORRECT CONTEXT, CORRECT START END TIME, & DOWNLOADABLE CSV
-#  BUBBLE CHART ENTITY TYPES, NOT ENTITIES
 #  THE CSV FILES AND PDF REPORT ORGANIZATION & AESTHETICS
 #  SRT or transcription TXT File must be able to be directly passed, skipping the transcription translation part
 #  user must be able to cancel the processing of files
@@ -321,20 +319,73 @@ def generate_wordcloud(text: str, title: str = "Word Cloud") -> str:
     plt.close()
     return base64.b64encode(buf.getvalue()).decode('utf-8')
 
-def generate_bubble_chart(entity_counts: Counter, title: str = "Bubble Chart of Entity Types") -> str:
-    df = pd.DataFrame(entity_counts.items(), columns=['Entity', 'Count']).sort_values(by='Count', ascending=False).head(20)
-    plt.figure(figsize=(10, 8))
+# def generate_bubble_chart(entity_counts: Counter, title: str = "Bubble Chart of Entity Types") -> str:
+#     df = pd.DataFrame(entity_counts.items(), columns=['Entity', 'Count']).sort_values(by='Count', ascending=False).head(20)
+#     plt.figure(figsize=(10, 8))
+#     palette = sns.color_palette("viridis", n_colors=len(df))
+#     plt.scatter(df['Entity'], df['Count'], s=df['Count'] * 50, alpha=0.6, c=palette) # 's' controls the size based on 'Count'
+#     plt.xlabel("Entity Types") # X-axis label
+#     plt.ylabel("Frequency")   # Y-axis label
+#     plt.title(title)
+#     plt.xticks(rotation=45, ha='right')
+#     plt.tight_layout()
+#     buf = io.BytesIO()
+#     plt.savefig(buf, format='png')
+#     plt.close()
+#     return base64.b64encode(buf.getvalue()).decode('utf-8')
+
+
+import io
+import base64
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from matplotlib.ticker import MaxNLocator
+
+def generate_bubble_chart(entity_counts: Counter,
+                          title: str = "Bubble Chart of Entity Types") -> str:
+    # Convert Counter to DataFrame
+    df = (
+        pd.DataFrame.from_dict(entity_counts, orient='index', columns=['Count'])
+          .reset_index()
+          .rename(columns={'index': 'EntityType'})
+          .sort_values(by='Count', ascending=False)
+    )
+
+    # Plot
+    fig, ax = plt.subplots(figsize=(10, 8))
     palette = sns.color_palette("viridis", n_colors=len(df))
-    plt.scatter(df['Entity'], df['Count'], s=df['Count'] * 50, alpha=0.6, c=palette) # 's' controls the size based on 'Count'
-    plt.xlabel("Entity Types") # X-axis label
-    plt.ylabel("Frequency")   # Y-axis label
-    plt.title(title)
+    ax.scatter(
+        df['EntityType'],
+        df['Count'],
+        s=df['Count'] * 50,    # bubble size ∝ frequency
+        alpha=0.6,
+        c=palette
+    )
+
+    # Labels & Title
+    ax.set_xlabel("Entity Types")
+    ax.set_ylabel("Frequency")
+    ax.set_title(title)
+
+    # Rotate x labels
     plt.xticks(rotation=45, ha='right')
+
+    # Force integer y-axis ticks only :contentReference[oaicite:1]{index=1}
+    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+
     plt.tight_layout()
+
+    # Encode as PNG
     buf = io.BytesIO()
-    plt.savefig(buf, format='png')
-    plt.close()
+    fig.savefig(buf, format='png')
+    plt.close(fig)
     return base64.b64encode(buf.getvalue()).decode('utf-8')
+
+
+
+
+
 
 
 
@@ -523,6 +574,8 @@ def generate_sentiment_over_time(text: str, chunk_size=500) -> str:
 # import base64
 # import matplotlib.pyplot as plt
 # import seaborn as sns
+
+  # FOR ONLY ONE UPPER ONE GRAPH
 
 # def generate_emotion_over_time(text: str, chunk_size: int = 500) -> str:
 #     # 1️⃣ Split text into chunks
@@ -926,7 +979,30 @@ def upload_file():
         else:
             print("Warning: Empty transcription, skipping topic modeling.")
 
-        entity_counts = Counter([ent['text'] for ent in analysis['entities']])
+
+
+
+
+        # 1️⃣ Define allowed spaCy entity types
+        allowed_types = {
+            "NORP","CARDINAL","ORG","PERSON","ORDINAL",
+            "DATE","LOC","GPE","MONEY","PRODUCT"
+        }  # spaCy’s standard entity labels include these types :contentReference[oaicite:0]{index=0}
+
+           # 2️⃣ Extract only allowed labels
+        entity_labels = [
+            ent['label'] 
+            for ent in analysis['entities'] 
+            if ent['label'] in allowed_types
+        ]
+
+        # 3️⃣ Count the occurrences of each type
+        entity_counts = Counter(entity_labels)
+        
+        
+        
+        
+        entity_counts2 = Counter([ent['text'] for ent in analysis['entities']]) #for if someone wants named entities unclassified into NERs (i.e, NOT into NERs)
         # Define a mapping for RoBERTa sentiment labels
         roberta_label_map = {
           "LABEL_0": "Negative",
