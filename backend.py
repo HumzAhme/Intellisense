@@ -5,6 +5,7 @@
 !pip install -q git+https://github.com/openai/whisper.git
 !pip install git+https://github.com/openai/whisper.git
 
+        #needed:- 
 #  SRT, VTT, TXT, JSON DOWNLOADABLE TRANSCRIPTION
 #  FLAGGED WORDS WITH CORRECT CONTEXT, CORRECT START END TIME, & DOWNLOADABLE CSV
 #  THE CSV FILES AND PDF REPORT ORGANIZATION & AESTHETICS
