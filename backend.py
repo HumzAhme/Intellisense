@@ -8,7 +8,7 @@
 #  SRT, VTT, TXT, JSON DOWNLOADABLE TRANSCRIPTION
 #  FLAGGED WORDS WITH CORRECT CONTEXT, CORRECT START END TIME, & DOWNLOADABLE CSV
 #  THE CSV FILES AND PDF REPORT ORGANIZATION & AESTHETICS
-#  SRT or transcription TXT File must be able to be directly passed, skipping the transcription translation part
+#  TXT, VTT, TSV Files must be able to be directly passed, skipping the transcription translation part (SRT DONE)
 #  user must be able to cancel the processing of files
 #  in percentage, a line must show progress to user so he knows time left and trusts it has not crashed
 #  this extensive code must be divided into component files rather than monolithic
@@ -65,6 +65,11 @@ nlp = spacy.load("en_core_web_sm") # Another instance for the other code
 app = Flask(__name__)
 CORS(app)
 app.config['UPLOAD_FOLDER'] = 'uploads' # Ensure Flask knows the upload folder
+
+
+app.config['UPLOAD_FOLDER'] = os.path.join(os.getcwd(), 'uploads')
+
+
 
 # Ngrok Setup
 NGROK_AUTH_TOKEN = "2XhNBSMNtVv14YOUHKrfZWN3jxg_4GksJ3M2hNADbdhKjRw8y"
@@ -177,6 +182,124 @@ class TranscriptionHandler:
     @staticmethod
     def transcribe_audio(path: str) -> dict:
         return whisper_model.transcribe(path, word_timestamps=True)
+
+
+
+# import os
+# from datetime import timedelta
+
+# def _seconds_to_srt_timestamp(seconds: float) -> str:
+#     """
+#     Convert float seconds (e.g. 12.345) to SRT timestamp format 'HH:MM:SS,mmm'
+#     """
+#     td = timedelta(seconds=seconds)
+#     total_seconds = int(td.total_seconds())
+#     hours, remainder = divmod(total_seconds, 3600)
+#     minutes, secs = divmod(remainder, 60)
+#     milliseconds = int(td.microseconds / 1000)
+#     return f"{hours:02}:{minutes:02}:{secs:02},{milliseconds:03}"
+
+# def write_transcript_files(filename_base: str, transcript: dict):
+#     """
+#     Given a base path (without extension) and whisper 'transcript' dict,
+#     write out .txt, .srt, and .vtt versions.
+#     """
+#     txt_path = f"{filename_base}.txt"
+#     srt_path = f"{filename_base}.srt"
+#     vtt_path = f"{filename_base}.vtt"
+
+#     # 1️⃣ Write plain text
+#     with open(txt_path, 'w', encoding='utf-8') as f:
+#         f.write(transcript.get('text', ''))
+
+#     # 2️⃣ Write SRT
+#     segments = transcript.get('segments', [])
+#     with open(srt_path, 'w', encoding='utf-8') as f:
+#         for idx, seg in enumerate(segments, start=1):
+#             start = _seconds_to_srt_timestamp(seg['start'])
+#             end   = _seconds_to_srt_timestamp(seg['end'])
+#             f.write(f"{idx}\n{start} --> {end}\n{seg['text'].strip()}\n\n")
+
+#     # 3️⃣ Write WebVTT (.vtt)
+#     with open(vtt_path, 'w', encoding='utf-8') as f:
+#         f.write("WEBVTT\n\n")
+#         for idx, seg in enumerate(segments, start=1):
+#             start = _seconds_to_srt_timestamp(seg['start']).replace(',', '.')
+#             end   = _seconds_to_srt_timestamp(seg['end']).replace(',', '.')
+#             f.write(f"{start} --> {end}\n{seg['text'].strip()}\n\n")
+
+import os
+import io
+import base64
+from datetime import timedelta, time as dtime  # import the concrete time type :contentReference[oaicite:0]{index=0}
+
+def _seconds_to_srt_timestamp(seconds: float) -> str:
+    """
+    Convert float seconds (e.g. 12.345) to SRT timestamp 'HH:MM:SS,mmm'
+    """
+    td = timedelta(seconds=seconds)
+    total_seconds = int(td.total_seconds())
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    milliseconds = int(td.microseconds / 1000)
+    return f"{hours:02}:{minutes:02}:{secs:02},{milliseconds:03}"
+
+def write_transcript_files(filename_base: str, transcript: dict):
+    """
+    Given a base path (without extension) and whisper 'transcript' dict,
+    write out .txt, .srt, and .vtt versions.
+    """
+    txt_path = f"{filename_base}.txt"
+    srt_path = f"{filename_base}.srt"
+    vtt_path = f"{filename_base}.vtt"
+
+    # 1️⃣ Write plain text
+    with open(txt_path, 'w', encoding='utf-8') as f:
+        f.write(transcript.get('text', ''))
+
+    # 2️⃣ Write SRT
+    segments = transcript.get('segments', [])
+    with open(srt_path, 'w', encoding='utf-8') as f:
+        for idx, seg in enumerate(segments, start=1):
+            # 2a. grab either Whisper keys or SRT loader keys :contentReference[oaicite:1]{index=1}
+            start_obj = seg.get('start', seg.get('start_time'))
+            end_obj   = seg.get('end',   seg.get('end_time'))
+
+            # 2b. normalize to seconds (float)
+            def to_secs(obj):
+                if isinstance(obj, (int, float)):
+                    return float(obj)
+                if isinstance(obj, dtime):  # datetime.time :contentReference[oaicite:2]{index=2}
+                    return obj.hour * 3600 + obj.minute * 60 + obj.second + obj.microsecond/1e6
+                if isinstance(obj, dict) and '__seconds__' in obj:
+                    return float(obj['__seconds__'])
+                # fallback: unknown type → 0
+                return 0.0
+
+            start_sec = to_secs(start_obj)
+            end_sec   = to_secs(end_obj)
+
+            start_ts = _seconds_to_srt_timestamp(start_sec)
+            end_ts   = _seconds_to_srt_timestamp(end_sec)
+
+            f.write(f"{idx}\n{start_ts} --> {end_ts}\n{seg.get('text','').strip()}\n\n")
+
+    # 3️⃣ Write WebVTT
+    with open(vtt_path, 'w', encoding='utf-8') as f:
+        f.write("WEBVTT\n\n")
+        for seg in segments:
+            start_obj = seg.get('start', seg.get('start_time'))
+            end_obj   = seg.get('end',   seg.get('end_time'))
+            start_sec = to_secs(start_obj)
+            end_sec   = to_secs(end_obj)
+            # replace comma with dot for VTT
+            start_vtt = _seconds_to_srt_timestamp(start_sec).replace(',', '.')
+            end_vtt   = _seconds_to_srt_timestamp(end_sec).replace(',', '.')
+            f.write(f"{start_vtt} --> {end_vtt}\n{seg.get('text','').strip()}\n\n")
+
+
+
+
 
 # Analysis
 class AnalysisEngine:
@@ -932,140 +1055,359 @@ class ReportGenerator:
 def home():
     return jsonify(status="active", url=public_url)
 
+
+
+
+
+
+
+
+
+
+# @app.route('/upload', methods=['POST'])
+# def upload_file():
+#     try:
+#         if 'file' not in request.files:
+#             return jsonify(error="No file uploaded"), 400
+#         f = request.files['file']
+#         if f.filename == '' or not allowed_file(f.filename):
+#             return jsonify(error="Invalid file"), 400
+#         path = os.path.join(dirs['UPLOAD_FOLDER'], f.filename)
+#         f.save(path)
+#         transcript_text = ""
+#         transcript_data_for_flagging = ""
+
+#         if path.lower().endswith(tuple(dirs['ALLOWED_EXTENSIONS'] - {'mp3','wav'})):
+#             if path.lower().endswith('.srt'):
+#                 srt_df = load_srt(path)
+#                 transcript_text = " ".join(srt_df['text'])
+#                 transcript_data_for_flagging = srt_df.to_dict('records')
+#                 transcript = {'text': transcript_text, 'segments': srt_df.to_dict('records')}
+#             else:
+#                 audio_path = convert_video_to_audio(path)
+#                 transcript = TranscriptionHandler.transcribe_audio(audio_path)
+#                 transcript_text = transcript.get('text', '')
+#                 transcript_data_for_flagging = transcript.get('segments', [])
+
+
+#                 # After saving f to `path`, and after transcription:
+#                 base, _ = os.path.splitext(path)
+#                 write_transcript_files(base, transcript)
+
+
+
+
+#         else:
+#             transcript = TranscriptionHandler.transcribe_audio(path)
+#             transcript_text = transcript.get('text', '')
+#             transcript_data_for_flagging = transcript.get('segments', [])
+
+
+#             # After saving f to `path`, and after transcription:
+#             base, _ = os.path.splitext(path)
+#             write_transcript_files(base, transcript)
+
+
+
+#         analysis = AnalysisEngine.analyze_sentiment(transcript_text)
+#         flagged_data = AnalysisEngine.flag_words(transcript_data_for_flagging, request.form.get('flagged_words','').split(','))
+#         flagged_occurrences = flagged_data['occurrences']
+#         flagged_counts = flagged_data['counts']
+#         keywords_with_scores = AnalysisEngine.extract_keywords(transcript_text)
+#         keywords = [kw['text'] for kw in keywords_with_scores]
+
+#         topics_data = []
+#         topic_labels = {}
+#         if transcript_text:
+#             topic_chunks = split_text_for_bertopic(transcript_text)
+#             if topic_chunks:
+#                 topics_data, topic_labels = AnalysisEngine.perform_topic_modeling(topic_chunks)
+#             else:
+#                 print("Warning: No valid text chunks for topic modeling.")
+#         else:
+#             print("Warning: Empty transcription, skipping topic modeling.")
+
+
+
+
+
+#         # 1️⃣ Define allowed spaCy entity types
+#         allowed_types = {
+#             "NORP","CARDINAL","ORG","PERSON","ORDINAL",
+#             "DATE","LOC","GPE","MONEY","PRODUCT"
+#         }  # spaCy’s standard entity labels include these types :contentReference[oaicite:0]{index=0}
+
+#            # 2️⃣ Extract only allowed labels
+#         entity_labels = [
+#             ent['label'] 
+#             for ent in analysis['entities'] 
+#             if ent['label'] in allowed_types
+#         ]
+
+#         # 3️⃣ Count the occurrences of each type
+#         entity_counts = Counter(entity_labels)
+        
+        
+        
+        
+#         entity_counts2 = Counter([ent['text'] for ent in analysis['entities']]) #for if someone wants named entities unclassified into NERs (i.e, NOT into NERs)
+#         # Define a mapping for RoBERTa sentiment labels
+#         roberta_label_map = {
+#           "LABEL_0": "Negative",
+#           "LABEL_1": "Neutral",
+#           "LABEL_2": "Positive"  
+#         }
+#         charts = {
+#             'general_wordcloud': generate_wordcloud(transcript_text),
+#             'bubble_chart': generate_bubble_chart(entity_counts),
+#             'sentiment_over_time': generate_sentiment_over_time(transcript_text),
+#             'named_entity_wordcloud': generate_named_entity_wordcloud(transcript_text),
+#             'named_entity_frequency': generate_named_entity_frequency(transcript_text),
+#             'emotion_heatmap': generate_emotion_heatmap(transcript_text),
+#             'ner_sankey': generate_ner_sentiment_sankey(transcript_text),
+#             'emotion_over_time': generate_emotion_over_time(transcript_text),
+#             'sentiment_pie_chart': generate_sentiment_pie_chart(analysis['roberta'].get('all_scores', {})),
+#             # ▶ Pass the transcript text, not the emotion_scores dict
+#             'emotion_radar_chart': generate_emotion_radar_chart(transcript_text), #'emotion_radar_chart': generate_emotion_radar_chart(analysis['emotion'].get('all_scores', {})),
+#             'hierarchical_dendrogram': generate_hierarchical_dendrogram(analysis['emotion'].get('all_scores', {}))
+#         }
+
+#         xls_path = os.path.join(dirs['UPLOAD_FOLDER'], 'analysis.xlsx')
+#         keywords_df = pd.DataFrame(keywords_with_scores)
+#         topics_df = pd.DataFrame(topics_data)
+#         flagged_df = pd.DataFrame(flagged_occurrences)
+
+#         with pd.ExcelWriter(xls_path) as writer:
+#             keywords_df.to_excel(writer, sheet_name='Keywords', index=False)
+#             topics_df.to_excel(writer, sheet_name='Topics', index=False)
+#             if not flagged_df.empty:
+#                 flagged_df.to_excel(writer, sheet_name='Flagged Word Occurrences', index=False)
+
+#         pdf_path = ReportGenerator.generate_pdf(transcript_text, analysis, flagged_occurrences, flagged_counts, keywords_with_scores, topics_data, topic_labels, **charts)
+
+#         return jsonify(
+#             transcription=transcript_text,
+#             sentiment={
+#                 'roberta': analysis['roberta'],
+#                 'pysentimiento': analysis['pysentimiento'],
+#                 'feelit': analysis['feelit']
+#             },
+#             flagged_words={'counts': flagged_counts, 'occurrences': flagged_occurrences},
+#             keywords=keywords_with_scores,
+#             topics=topics_data,
+#             topic_labels=topic_labels,
+#             wordcloud=charts.get('general_wordcloud', ''),
+#             bubble_chart=charts.get('bubble_chart', ''),
+#             sentiment_time=charts.get('sentiment_over_time', ''),
+#             named_entity_wordcloud=charts.get('named_entity_wordcloud', ''),
+#             named_entity_frequency=charts.get('named_entity_frequency', ''),
+#             emotion_heatmap=charts.get('emotion_heatmap', ''),
+#             ner_sankey=charts.get('ner_sankey', ''),
+#             emotion_over_time=charts.get('emotion_over_time', ''),
+#             sentiment_pie_chart=charts.get('sentiment_pie_chart', ''),
+#             emotion_radar_chart=charts.get('emotion_radar_chart', ''),
+#             hierarchical_dendrogram=charts.get('hierarchical_dendrogram', ''),
+#             downloads={'pdf': public_url + '/download', 'xls': public_url + '/download/xls', 'txt':  public_url + f"/files/{os.path.basename(base)}.txt", 'srt':  public_url + f"/files/{os.path.basename(base)}.srt", 'vtt':  public_url + f"/files/{os.path.basename(base)}.vtt",}
+#         )
+#     except Exception as e:
+#         print(f"ERROR IN /upload ROUTE: {e}")
+#         import traceback
+#         traceback.print_exc()
+#         return jsonify(error=f"Backend error during upload: {str(e)}"), 500
+
+
+
+
+
+
+
+
+
+
 @app.route('/upload', methods=['POST'])
 def upload_file():
     try:
+        # 1️⃣ Validate there is an uploaded file
         if 'file' not in request.files:
             return jsonify(error="No file uploaded"), 400
         f = request.files['file']
         if f.filename == '' or not allowed_file(f.filename):
             return jsonify(error="Invalid file"), 400
-        path = os.path.join(dirs['UPLOAD_FOLDER'], f.filename)
-        f.save(path)
-        transcript_text = ""
-        transcript_data_for_flagging = ""
 
-        if path.lower().endswith(tuple(dirs['ALLOWED_EXTENSIONS'] - {'mp3','wav'})):
-            if path.lower().endswith('.srt'):
+        # 2️⃣ Save to uploads folder
+        os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+        path = os.path.join(app.config['UPLOAD_FOLDER'], f.filename)
+        f.save(path)
+
+        # Prepare transcript placeholders
+        transcript_text = ""
+        transcript_data_for_flagging = []
+
+        # 3️⃣ If the upload is already subtitles/plaintext, read it directly
+        ext = path.rsplit('.', 1)[1].lower()
+        if ext in ('srt', 'vtt', 'txt'):
+            if ext == 'srt':
                 srt_df = load_srt(path)
                 transcript_text = " ".join(srt_df['text'])
                 transcript_data_for_flagging = srt_df.to_dict('records')
-                transcript = {'text': transcript_text, 'segments': srt_df.to_dict('records')}
-            else:
-                audio_path = convert_video_to_audio(path)
-                transcript = TranscriptionHandler.transcribe_audio(audio_path)
-                transcript_text = transcript.get('text', '')
-                transcript_data_for_flagging = transcript.get('segments', [])
+            elif ext == 'vtt':
+                # Basic VTT reader: skip timestamp lines
+                with open(path, 'r', encoding='utf-8') as vf:
+                    lines = [
+                        line.strip()
+                        for line in vf
+                        if line.strip()
+                        and '-->' not in line
+                        and re.match(r'\d{2}:\d{2}:\d{2}\.\d{3}', line)
+                    ]
+                transcript_text = " ".join(lines)
+                transcript_data_for_flagging = []
+            else:  # .txt
+                with open(path, 'r', encoding='utf-8') as tf:
+                    transcript_text = tf.read()
+                transcript_data_for_flagging = []
+
+            transcript = {
+                'text': transcript_text,
+                'segments': transcript_data_for_flagging
+            }
+
         else:
-            transcript = TranscriptionHandler.transcribe_audio(path)
+            # 4️⃣ Otherwise convert video→audio (if needed) and run Whisper
+            if path.lower().endswith(tuple(dirs['ALLOWED_EXTENSIONS'] - {'mp3','wav'})):
+                audio_path = convert_video_to_audio(path)
+            else:
+                audio_path = path
+            transcript = TranscriptionHandler.transcribe_audio(audio_path)
             transcript_text = transcript.get('text', '')
             transcript_data_for_flagging = transcript.get('segments', [])
 
+        # 5️⃣ Regenerate all 3 downloadable formats (.txt, .srt, .vtt)
+        # After saving f to `path`, and after transcription:
+        base, _ = os.path.splitext(path)
+        write_transcript_files(base, transcript)
+
+        # 6️⃣ Run sentiment, NER, keyword, topic‐modeling, etc.
         analysis = AnalysisEngine.analyze_sentiment(transcript_text)
-        flagged_data = AnalysisEngine.flag_words(transcript_data_for_flagging, request.form.get('flagged_words','').split(','))
+        flagged_data = AnalysisEngine.flag_words(
+            transcript_data_for_flagging,
+            request.form.get('flagged_words', '').split(',')
+        )
         flagged_occurrences = flagged_data['occurrences']
-        flagged_counts = flagged_data['counts']
+        flagged_counts      = flagged_data['counts']
+
         keywords_with_scores = AnalysisEngine.extract_keywords(transcript_text)
         keywords = [kw['text'] for kw in keywords_with_scores]
 
-        topics_data = []
+        topics_data  = []
         topic_labels = {}
         if transcript_text:
-            topic_chunks = split_text_for_bertopic(transcript_text)
-            if topic_chunks:
-                topics_data, topic_labels = AnalysisEngine.perform_topic_modeling(topic_chunks)
+            chunks = split_text_for_bertopic(transcript_text)
+            if chunks:
+                topics_data, topic_labels = AnalysisEngine.perform_topic_modeling(chunks)
             else:
                 print("Warning: No valid text chunks for topic modeling.")
         else:
             print("Warning: Empty transcription, skipping topic modeling.")
 
-
-
-
-
-        # 1️⃣ Define allowed spaCy entity types
+        # 7️⃣ Count only the standard spaCy entity TYPES for your bubble chart
         allowed_types = {
             "NORP","CARDINAL","ORG","PERSON","ORDINAL",
             "DATE","LOC","GPE","MONEY","PRODUCT"
-        }  # spaCy’s standard entity labels include these types :contentReference[oaicite:0]{index=0}
-
-           # 2️⃣ Extract only allowed labels
+        } ## spaCy’s standard entity labels include these types :contentReference[oaicite:0]{index=0}
         entity_labels = [
-            ent['label'] 
-            for ent in analysis['entities'] 
+            ent['label']
+            for ent in analysis['entities']
             if ent['label'] in allowed_types
         ]
-
-        # 3️⃣ Count the occurrences of each type
         entity_counts = Counter(entity_labels)
-        
-        
-        
-        
-        entity_counts2 = Counter([ent['text'] for ent in analysis['entities']]) #for if someone wants named entities unclassified into NERs (i.e, NOT into NERs)
-        # Define a mapping for RoBERTa sentiment labels
-        roberta_label_map = {
-          "LABEL_0": "Negative",
-          "LABEL_1": "Neutral",
-          "LABEL_2": "Positive"  
-        }
+
+        # (Optional) also keep raw‐text counts if you ever need them
+        entity_counts2 = Counter([ent['text'] for ent in analysis['entities']])
+
+        # 8️⃣ Build all your chart images
         charts = {
-            'general_wordcloud': generate_wordcloud(transcript_text),
-            'bubble_chart': generate_bubble_chart(entity_counts),
-            'sentiment_over_time': generate_sentiment_over_time(transcript_text),
-            'named_entity_wordcloud': generate_named_entity_wordcloud(transcript_text),
-            'named_entity_frequency': generate_named_entity_frequency(transcript_text),
-            'emotion_heatmap': generate_emotion_heatmap(transcript_text),
-            'ner_sankey': generate_ner_sentiment_sankey(transcript_text),
-            'emotion_over_time': generate_emotion_over_time(transcript_text),
-            'sentiment_pie_chart': generate_sentiment_pie_chart(analysis['roberta'].get('all_scores', {})),
+            'general_wordcloud':         generate_wordcloud(transcript_text),
+            'bubble_chart':              generate_bubble_chart(entity_counts),
+            'sentiment_over_time':       generate_sentiment_over_time(transcript_text),
+            'named_entity_wordcloud':    generate_named_entity_wordcloud(transcript_text),
+            'named_entity_frequency':    generate_named_entity_frequency(transcript_text),
+            'emotion_heatmap':           generate_emotion_heatmap(transcript_text),
+            'ner_sankey':                generate_ner_sentiment_sankey(transcript_text),
+            'emotion_over_time':         generate_emotion_over_time(transcript_text),
+            'sentiment_pie_chart':       generate_sentiment_pie_chart(analysis['roberta'].get('all_scores', {})),
+            # Use transcript_text so your updated radar‐chart logic sees full text
             # ▶ Pass the transcript text, not the emotion_scores dict
             'emotion_radar_chart': generate_emotion_radar_chart(transcript_text), #'emotion_radar_chart': generate_emotion_radar_chart(analysis['emotion'].get('all_scores', {})),
-            'hierarchical_dendrogram': generate_hierarchical_dendrogram(analysis['emotion'].get('all_scores', {}))
+            'hierarchical_dendrogram':   generate_hierarchical_dendrogram(analysis['emotion'].get('all_scores', {}))
         }
 
-        xls_path = os.path.join(dirs['UPLOAD_FOLDER'], 'analysis.xlsx')
-        keywords_df = pd.DataFrame(keywords_with_scores)
-        topics_df = pd.DataFrame(topics_data)
-        flagged_df = pd.DataFrame(flagged_occurrences)
-
+        # 9️⃣ Export XLS
+        xls_path = os.path.join(app.config['UPLOAD_FOLDER'], 'analysis.xlsx')
         with pd.ExcelWriter(xls_path) as writer:
-            keywords_df.to_excel(writer, sheet_name='Keywords', index=False)
-            topics_df.to_excel(writer, sheet_name='Topics', index=False)
-            if not flagged_df.empty:
-                flagged_df.to_excel(writer, sheet_name='Flagged Word Occurrences', index=False)
+            pd.DataFrame(keywords_with_scores).to_excel(writer, 'Keywords', index=False)
+            pd.DataFrame(topics_data).to_excel(writer, 'Topics', index=False)
+            if flagged_occurrences:
+                pd.DataFrame(flagged_occurrences).to_excel(
+                    writer, 'Flagged Word Occurrences', index=False
+                )
 
-        pdf_path = ReportGenerator.generate_pdf(transcript_text, analysis, flagged_occurrences, flagged_counts, keywords_with_scores, topics_data, topic_labels, **charts)
+        # ⓾ Generate PDF
+        pdf_path = ReportGenerator.generate_pdf(
+            transcript_text, analysis,
+            flagged_occurrences, flagged_counts,
+            keywords_with_scores, topics_data, topic_labels,
+            **charts
+        )
 
+        # 11️⃣ Return everything, including download links for all formats
         return jsonify(
             transcription=transcript_text,
             sentiment={
-                'roberta': analysis['roberta'],
+                'roberta':       analysis['roberta'],
                 'pysentimiento': analysis['pysentimiento'],
-                'feelit': analysis['feelit']
+                'feelit':        analysis['feelit']
             },
             flagged_words={'counts': flagged_counts, 'occurrences': flagged_occurrences},
             keywords=keywords_with_scores,
             topics=topics_data,
             topic_labels=topic_labels,
-            wordcloud=charts.get('general_wordcloud', ''),
-            bubble_chart=charts.get('bubble_chart', ''),
-            sentiment_time=charts.get('sentiment_over_time', ''),
-            named_entity_wordcloud=charts.get('named_entity_wordcloud', ''),
-            named_entity_frequency=charts.get('named_entity_frequency', ''),
-            emotion_heatmap=charts.get('emotion_heatmap', ''),
-            ner_sankey=charts.get('ner_sankey', ''),
-            emotion_over_time=charts.get('emotion_over_time', ''),
-            sentiment_pie_chart=charts.get('sentiment_pie_chart', ''),
-            emotion_radar_chart=charts.get('emotion_radar_chart', ''),
-            hierarchical_dendrogram=charts.get('hierarchical_dendrogram', ''),
-            downloads={'pdf': public_url + '/download', 'xls': public_url + '/download/xls'}
-        )
+            wordcloud=charts['general_wordcloud'],
+            bubble_chart=charts['bubble_chart'],
+            sentiment_time=charts['sentiment_over_time'],
+            named_entity_wordcloud=charts['named_entity_wordcloud'],
+            named_entity_frequency=charts['named_entity_frequency'],
+            emotion_heatmap=charts['emotion_heatmap'],
+            ner_sankey=charts['ner_sankey'],
+            emotion_over_time=charts['emotion_over_time'],
+            sentiment_pie_chart=charts['sentiment_pie_chart'],
+            emotion_radar_chart=charts['emotion_radar_chart'],
+            hierarchical_dendrogram=charts['hierarchical_dendrogram'],
+            downloads={
+                'pdf': f"{public_url}/download/report.pdf",
+                'xls': f"{public_url}/download/analysis.xlsx",
+                'txt': f"{public_url}/files/{os.path.basename(base)}.txt",
+                'srt': f"{public_url}/files/{os.path.basename(base)}.srt",
+                'vtt': f"{public_url}/files/{os.path.basename(base)}.vtt",
+            }
+        ), 200
+
     except Exception as e:
         print(f"ERROR IN /upload ROUTE: {e}")
-        import traceback
         traceback.print_exc()
-        return jsonify(error=f"Backend error during upload: {str(e)}"), 500
+        return jsonify(error=f"Backend error during upload: {e}"), 500
+
+
+
+
+
+        
+
+
+
+
+
+
 
 @app.route('/download', methods=['GET'])
 def download_pdf():
@@ -1082,6 +1424,24 @@ def download_xls():
         return send_file(xls_path, as_attachment=True)
     else:
         return jsonify(error="XLS report not found."), 404
+
+
+
+
+
+from flask import send_from_directory, abort
+
+@app.route('/files/<path:filename>', methods=['GET'])
+def download_transcript(filename):
+    """
+    Serve .txt, .srt, or .vtt from uploads folder.
+    """
+    uploads = app.config['UPLOAD_FOLDER']
+    # Security: only allow .txt/.srt/.vtt
+    if not filename.lower().endswith(('.txt','.srt','.vtt')):
+        abort(404)
+    return send_from_directory(uploads, filename, as_attachment=True)
+
 
 if __name__ == '__main__':
     app.run(port=5000)
