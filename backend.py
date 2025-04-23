@@ -1,9 +1,16 @@
 # Install necessary libraries
 !pip install pysrt pandas transformers nltk spacy feel-it textblob vaderSentiment pysentimiento matplotlib nltk wordcloud streamlit bertopic keybert pyngrok
 !python -m spacy download en_core_web_sm
-
+!pip install fpdf2 fpdf flask-cors pyngrok
+!pip install --upgrade bertopic
+!pip install -U bertopic
+!pip install -U kaleido
 !pip install -q git+https://github.com/openai/whisper.git
 !pip install git+https://github.com/openai/whisper.git
+# Install necessary libraries
+!pip install pysrt pandas transformers nltk spacy feel-it textblob vaderSentiment pysentimiento matplotlib nltk wordcloud streamlit bertopic keybert pyngrok
+!python -m spacy download en_core_web_sm
+
 
         #needed:- 
 #  SRT, VTT, TXT, JSON DOWNLOADABLE TRANSCRIPTION
