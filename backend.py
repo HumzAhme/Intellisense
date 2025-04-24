@@ -11,8 +11,6 @@
 !pip install pysrt pandas transformers nltk spacy feel-it textblob vaderSentiment pysentimiento matplotlib nltk wordcloud streamlit bertopic keybert pyngrok
 !python -m spacy download en_core_web_sm
 
-
-        #needed:- 
 #  SRT, VTT, TXT, JSON DOWNLOADABLE TRANSCRIPTION
 #  FLAGGED WORDS WITH CORRECT CONTEXT, CORRECT START END TIME, & DOWNLOADABLE CSV
 #  THE CSV FILES AND PDF REPORT ORGANIZATION & AESTHETICS
@@ -20,6 +18,8 @@
 #  user must be able to cancel the processing of files
 #  in percentage, a line must show progress to user so he knows time left and trusts it has not crashed
 #  this extensive code must be divided into component files rather than monolithic
+
+#Latest
 
 
 import os
@@ -342,6 +342,83 @@ class AnalysisEngine:
             'feelit': {'label': best_feel['label'], 'score': best_feel['score'], 'all_scores': feel_scores},
             'entities': ents
         }
+
+
+
+
+
+
+
+
+
+    # att (@)staticmethod
+    # def flag_words(transcript_data, words: list) -> dict:
+    #     results = []
+    #     word_counts = Counter(word.lower() for word in words if word)
+
+    #     if isinstance(transcript_data, str):
+    #         for word in words:
+    #             if not word:
+    #                 continue
+    #             word_lower = word.lower()
+    #             for m in re.finditer(re.escape(word_lower), transcript_data.lower()):
+    #                 start_index = m.start()
+    #                 end_index = m.end()
+
+    #                 # Extend context to a sentence
+    #                 sentences = sent_tokenize(transcript_data)
+    #                 context = ""
+    #                 for sent in sentences:
+    #                     if start_index >= transcript_data.find(sent) and end_index <= transcript_data.find(sent) + len(sent):
+    #                         context = sent
+    #                         break
+    #                     elif word_lower in sent.lower(): # If the word is in the sentence
+    #                         context = sent
+    #                         break
+
+    #                 results.append({
+    #                     "Word": word,
+    #                     "Start Time": None,
+    #                     "End Time": None,
+    #                     "Context": context.strip()
+    #                 })
+    #     elif isinstance(transcript_data, list): # Assuming list of dictionaries from SRT or Whisper segments
+    #         for item in transcript_data:
+    #             start_time = item.get('start')
+    #             end_time = item.get('end')
+    #             text = item.get('text', '')
+
+    #             if isinstance(start_time, dict) and '__seconds__' in start_time:
+    #                 start_time = start_time['__seconds__']
+    #             if isinstance(end_time, dict) and '__seconds__' in end_time:
+    #                 end_time = end_time['__seconds__']
+
+    #             for word in words:
+    #                 if not word:
+    #                     continue
+    #                 word_lower = word.lower()
+    #                 for m in re.finditer(re.escape(word_lower), text.lower()):
+    #                     match_start = m.start()
+    #                     match_end = m.end()
+
+    #                     # Extend context to the current segment's text
+    #                     context_start = max(0, match_start - 10)
+    #                     context_end = min(len(text), match_end + 10)
+    #                     context = text[context_start:context_end]
+
+    #                     results.append({
+    #                         "Word": word,
+    #                         "Start Time": start_time,
+    #                         "End Time": end_time,
+    #                         "Context": context.strip()
+    #                     })
+    #     return {"occurrences": results, "counts": {word: sum(1 for res in results if res['Word'].lower() == word.lower()) for word in word_counts}}
+
+
+
+
+
+
     @staticmethod
     def flag_words(transcript_data, words: list) -> dict:
         results = []
@@ -354,7 +431,7 @@ class AnalysisEngine:
                 word_lower = word.lower()
                 for m in re.finditer(re.escape(word_lower), transcript_data.lower()):
                     start_index = m.start()
-                    end_index = m.end()
+                    end_index   = m.end()
 
                     # Extend context to a sentence
                     sentences = sent_tokenize(transcript_data)
@@ -363,26 +440,46 @@ class AnalysisEngine:
                         if start_index >= transcript_data.find(sent) and end_index <= transcript_data.find(sent) + len(sent):
                             context = sent
                             break
-                        elif word_lower in sent.lower(): # If the word is in the sentence
+                        elif word_lower in sent.lower():
                             context = sent
                             break
 
                     results.append({
-                        "Word": word,
+                        "Word":      word,
                         "Start Time": None,
-                        "End Time": None,
-                        "Context": context.strip()
+                        "End Time":   None,
+                        "Context":    context.strip()
                     })
-        elif isinstance(transcript_data, list): # Assuming list of dictionaries from SRT or Whisper segments
-            for item in transcript_data:
-                start_time = item.get('start')
-                end_time = item.get('end')
-                text = item.get('text', '')
 
+        elif isinstance(transcript_data, list):
+            for item in transcript_data:
+                # ←— change #1: fallback to 'start_time' if 'start' not present
+        #        start_time = item.get('start') or item.get('start_time')  
+                # ←— change #2: fallback to 'end_time' if 'end' not present
+        #        end_time   = item.get('end')   or item.get('end_time')    
+                start_time = item.get('start')
+                end_time   = item.get('end')
+
+                text = item.get('text', '')
+  
                 if isinstance(start_time, dict) and '__seconds__' in start_time:
                     start_time = start_time['__seconds__']
                 if isinstance(end_time, dict) and '__seconds__' in end_time:
                     end_time = end_time['__seconds__']
+
+
+
+
+
+                # ─── make times JSON-serializable ─────────────────────────────
+                from datetime import time as _time  # at top of file is fine too
+                if isinstance(start_time, _time):
+                    start_time = start_time.isoformat()  # → "HH:MM:SS"
+                if isinstance(end_time, _time):
+                    end_time = end_time.isoformat()
+                # ────────────────────────────────────────────────────────────────
+
+
 
                 for word in words:
                     if not word:
@@ -390,20 +487,40 @@ class AnalysisEngine:
                     word_lower = word.lower()
                     for m in re.finditer(re.escape(word_lower), text.lower()):
                         match_start = m.start()
-                        match_end = m.end()
+                        match_end   = m.end()
 
                         # Extend context to the current segment's text
                         context_start = max(0, match_start - 10)
-                        context_end = min(len(text), match_end + 10)
-                        context = text[context_start:context_end]
+                        context_end   = min(len(text), match_end + 10)
+                        context       = text[context_start:context_end]
 
                         results.append({
-                            "Word": word,
-                            "Start Time": start_time,
-                            "End Time": end_time,
-                            "Context": context.strip()
+                            "Word":       word,
+                            #"Start Time": start_time,
+                            #"End Time":   end_time,
+                            "Start Time": start_time,  # now a string: "HH:MM:SS"
+                            "End Time":   end_time,    # now a string
+                            "Context":    context.strip()
                         })
-        return {"occurrences": results, "counts": {word: sum(1 for res in results if res['Word'].lower() == word.lower()) for word in word_counts}}
+
+        return {
+            "occurrences": results,
+            "counts":      {
+                word: sum(1 for res in results if res['Word'].lower() == word.lower())
+                for word in word_counts
+            }
+        }
+
+
+
+
+
+
+
+
+
+
+
 
 
     @staticmethod
@@ -1247,6 +1364,80 @@ def upload_file():
         path = os.path.join(app.config['UPLOAD_FOLDER'], f.filename)
         f.save(path)
 
+
+
+
+
+
+
+
+        # # Prepare transcript placeholders
+        # transcript_text = ""
+        # transcript_data_for_flagging = []
+
+        # # 3️⃣ If the upload is already subtitles/plaintext, read it directly
+        # ext = path.rsplit('.', 1)[1].lower()
+        # if ext in ('srt', 'vtt', 'txt'):
+        #     if ext == 'srt':
+        #         srt_df = load_srt(path)
+        #         transcript_text = " ".join(srt_df['text'])
+        #         transcript_data_for_flagging = srt_df.to_dict('records')
+        #     elif ext == 'vtt':
+        #         # Basic VTT reader: skip timestamp lines
+        #         with open(path, 'r', encoding='utf-8') as vf:
+        #             lines = [
+        #                 line.strip()
+        #                 for line in vf
+        #                 if line.strip()
+        #                 and '-->' not in line
+        #                 and re.match(r'\d{2}:\d{2}:\d{2}\.\d{3}', line)
+        #             ]
+        #         transcript_text = " ".join(lines)
+        #         transcript_data_for_flagging = []
+        #     else:  # .txt
+        #         with open(path, 'r', encoding='utf-8') as tf:
+        #             transcript_text = tf.read()
+        #         transcript_data_for_flagging = []
+
+        #     transcript = {
+        #         'text': transcript_text,
+        #         'segments': transcript_data_for_flagging
+        #     }
+
+        # else:
+        #     # 4️⃣ Otherwise convert video→audio (if needed) and run Whisper
+        #     if path.lower().endswith(tuple(dirs['ALLOWED_EXTENSIONS'] - {'mp3','wav'})):
+        #         audio_path = convert_video_to_audio(path)
+        #     else:
+        #         audio_path = path
+        #     transcript = TranscriptionHandler.transcribe_audio(audio_path)
+        #     transcript_text = transcript.get('text', '')
+        #     transcript_data_for_flagging = transcript.get('segments', [])
+
+        # # 5️⃣ Regenerate all 3 downloadable formats (.txt, .srt, .vtt)
+        # # After saving f to `path`, and after transcription:
+        # base, _ = os.path.splitext(path)
+        # write_transcript_files(base, transcript)
+
+        # # 6️⃣ Run sentiment, NER, keyword, topic‐modeling, etc.
+        # analysis = AnalysisEngine.analyze_sentiment(transcript_text)
+        # flagged_data = AnalysisEngine.flag_words(
+        #     transcript_data_for_flagging,
+        #     request.form.get('flagged_words', '').split(',')
+        # )
+        # flagged_occurrences = flagged_data['occurrences']
+        # flagged_counts      = flagged_data['counts']
+
+
+
+
+
+
+
+
+
+
+
         # Prepare transcript placeholders
         transcript_text = ""
         transcript_data_for_flagging = []
@@ -1258,6 +1449,25 @@ def upload_file():
                 srt_df = load_srt(path)
                 transcript_text = " ".join(srt_df['text'])
                 transcript_data_for_flagging = srt_df.to_dict('records')
+
+                # ── Normalize pysrt segment times into plain seconds for flagging ──
+                from datetime import time as dtime
+                normalized_segments = []
+                for seg in transcript_data_for_flagging:
+                    st = seg.get('start_time')
+                    et = seg.get('end_time')
+                    if isinstance(st, dtime):
+                        st = st.hour * 3600 + st.minute * 60 + st.second + st.microsecond / 1e6
+                    if isinstance(et, dtime):
+                        et = et.hour * 3600 + et.minute * 60 + et.second + et.microsecond / 1e6
+                    normalized_segments.append({
+                        'start': st,
+                        'end': et,
+                        'text': seg.get('text', '')
+                    })
+                transcript_data_for_flagging = normalized_segments
+                # ────────────────────────────────────────────────────────────────
+
             elif ext == 'vtt':
                 # Basic VTT reader: skip timestamp lines
                 with open(path, 'r', encoding='utf-8') as vf:
@@ -1303,6 +1513,14 @@ def upload_file():
         )
         flagged_occurrences = flagged_data['occurrences']
         flagged_counts      = flagged_data['counts']
+
+
+
+
+
+
+
+
 
         keywords_with_scores = AnalysisEngine.extract_keywords(transcript_text)
         keywords = [kw['text'] for kw in keywords_with_scores]
