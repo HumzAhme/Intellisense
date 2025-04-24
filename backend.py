@@ -21,6 +21,16 @@
 
 #Latest
 
+#  SRT, VTT, TXT, JSON DOWNLOADABLE TRANSCRIPTION
+#  FLAGGED WORDS WITH CORRECT CONTEXT, CORRECT START END TIME, & DOWNLOADABLE CSV
+#  THE CSV FILES AND PDF REPORT ORGANIZATION & AESTHETICS
+#  TXT, VTT, TSV Files must be able to be directly passed, skipping the transcription translation part (SRT DONE)
+#  user must be able to cancel the processing of files
+#  in percentage, a line must show progress to user so he knows time left and trusts it has not crashed
+#  this extensive code must be divided into component files rather than monolithic
+
+#Latest
+
 
 import os
 import io
@@ -31,8 +41,8 @@ import warnings
 import base64
 import subprocess
 import matplotlib.pyplot as plt
-import seaborn as sns
 import pandas as pd
+import seaborn as sns
 import numpy as np
 from wordcloud import WordCloud
 from fpdf import FPDF
@@ -1548,6 +1558,23 @@ def upload_file():
         ]
         entity_counts = Counter(entity_labels)
 
+
+
+        #        # 7️⃣ Build a comma-separated list of "EntityText (LABEL)" for display
+        # named_entities = ", ".join(
+        #     f"{ent['text']} ({ent['label']})"
+        #     for ent in analysis['entities']
+        # )
+               # CORRECT: return a real list of dicts
+        named_entities = [
+            {"text": ent["text"], "label": ent["label"]}
+            for ent in analysis["entities"]
+            if ent["label"] in allowed_types
+        ]
+
+
+
+
         # (Optional) also keep raw‐text counts if you ever need them
         entity_counts2 = Counter([ent['text'] for ent in analysis['entities']])
 
@@ -1609,6 +1636,8 @@ def upload_file():
             sentiment_pie_chart=charts['sentiment_pie_chart'],
             emotion_radar_chart=charts['emotion_radar_chart'],
             hierarchical_dendrogram=charts['hierarchical_dendrogram'],
+            named_entities=named_entities,
+
             downloads={
                 'pdf': f"{public_url}/download/report.pdf",
                 'xls': f"{public_url}/download/analysis.xlsx",
