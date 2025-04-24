@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import axios from "axios";
 import "./App.css";
 
-const BACKEND_URL = "https://af71-35-199-23-64.ngrok-free.app"; // Update with your ngrok URL
+const BACKEND_URL = "https://c451-35-201-189-28.ngrok-free.app/"; // Update with your ngrok URL
 
 const App = () => {
   const [file, setFile] = useState(null);
@@ -27,6 +27,10 @@ const App = () => {
   const [pdfUrl, setPdfUrl] = useState("");
   const [xlsUrl, setXlsUrl] = useState("");
   const [loading, setLoading] = useState(false);
+  // New: holds array of { text: "...", label: "PERSON" } from API
+  //const [namedEntitiesList, setNamedEntitiesList] = useState([]);
+  const [namedEntities, setNamedEntities] = useState([]); // for displaying "Entity (TYPE)"
+
 
   const handleFileChange = (event) => {
     const selectedFile = event.target.files[0];
@@ -55,6 +59,10 @@ const App = () => {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
+
+      console.log("🚀 /upload returned named_entities →", response.data.named_entities);
+
+
       setTranscription(response.data.transcription || "No transcription available");
       setSentiment(response.data.sentiment || {});
       setFlaggedWords(response.data.flagged_words || { counts: {}, occurrences: [] });
@@ -72,6 +80,8 @@ const App = () => {
       setSentimentPieChart(response.data.sentiment_pie_chart ? `data:image/png;base64,${response.data.sentiment_pie_chart}` : "");
       setEmotionRadarChart(response.data.emotion_radar_chart ? `data:image/png;base64,${response.data.emotion_radar_chart}` : "");
       setHierarchicalDendrogram(response.data.hierarchical_dendrogram ? `data:image/png;base64,${response.data.hierarchical_dendrogram}` : "");
+      // 👇 NEW: pull in the named entities array from the response
+      setNamedEntities(response.data.named_entities || []);
       setPdfUrl(response.data.downloads?.pdf || "");
       setXlsUrl(response.data.downloads?.xls || "");
 
@@ -139,6 +149,44 @@ const App = () => {
             <h3>Transcription</h3>
             <div className="transcription-box">{transcription}</div>
           </div>
+
+{/* 
+          <div className="result-item wide">
+    <h3>Named Entities</h3>
+    <div className="named-entities-list">
+      {namedEntities.length > 0 ? (
+        namedEntities.map((ent, idx) => (
+          <span key={idx} className="named-entities-list">
+            {ent.text} ({ent.label})
+            {idx < namedEntities.length - 1 && ', '}
+          </span>
+        ))
+      ) : (
+        <p>No entities found.</p>
+      )}
+    </div>
+  </div> */}
+
+  
+
+          <div className="result-item wide">
+            <h3>Named Entities</h3>
+
+            {namedEntities.length > 0 ? (
+              <ul className="named-entities-list">
+                {namedEntities.map((ent, idx) => (
+                  <li key={idx}>
+                    {ent.text} ({ent.label})
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No named entities detected.</p>
+            )}
+          </div>
+
+
+
 
           <div className="result-item wide">
             <h3>Sentiment Analysis</h3>
@@ -297,6 +345,8 @@ const App = () => {
                 Download PDF Report
               </a>
             )}
+
+            
             {xlsUrl && (
               <a href={xlsUrl} className="download-report-btn" download>
                 Download XLS Report
