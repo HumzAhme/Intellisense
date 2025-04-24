@@ -218,7 +218,7 @@ body {
   font-size: 1.5rem;
   text-align: left; /* Align headings within result items to the left */
 }
-.transcription-box, .sentiment-box, .flagged-words-box, .keywords-list, .topics-list {
+.transcription-box, .sentiment-box, .flagged-words-box, .keywords-list, .topics-list, .named-entities-list {
   background: #333;
   padding: 15px;
   border-radius: 5px;
@@ -243,6 +243,12 @@ body {
   padding: 8px 0;
   border-bottom: 1px solid #444;
 }
+
+
+.named-entities-list li {
+  margin: 4px 0;
+}
+
 .keywords-list li:last-child, .topics-list li:last-child {
   border-bottom: none;
 }
